@@ -1597,9 +1597,21 @@ async def delete_supplier(supplier_id: str, user: UserResponse = Depends(require
 @api_router.get("/cart", response_model=List[CartItemResponse])
 async def get_cart(user: UserResponse = Depends(get_current_user)):
     cart_items = await db.cart_items.find({"user_id": user.user_id}, {"_id": 0}).to_list(100)
+    
+    if not cart_items:
+        return []
+    
+    # Batch fetch all products in a single query (fix N+1)
+    product_ids = [item["product_id"] for item in cart_items]
+    products = await db.products.find(
+        {"product_id": {"$in": product_ids}}, 
+        {"_id": 0}
+    ).to_list(100)
+    product_map = {p["product_id"]: p for p in products}
+    
     result = []
     for item in cart_items:
-        product = await db.products.find_one({"product_id": item["product_id"]}, {"_id": 0})
+        product = product_map.get(item["product_id"])
         if product:
             result.append(CartItemResponse(
                 cart_item_id=item["cart_item_id"],
@@ -1660,9 +1672,21 @@ async def clear_cart(user: UserResponse = Depends(get_current_user)):
 @api_router.get("/wishlist", response_model=List[WishlistItemResponse])
 async def get_wishlist(user: UserResponse = Depends(get_current_user)):
     wishlist_items = await db.wishlist.find({"user_id": user.user_id}, {"_id": 0}).to_list(100)
+    
+    if not wishlist_items:
+        return []
+    
+    # Batch fetch all products in a single query (fix N+1)
+    product_ids = [item["product_id"] for item in wishlist_items]
+    products = await db.products.find(
+        {"product_id": {"$in": product_ids}}, 
+        {"_id": 0}
+    ).to_list(100)
+    product_map = {p["product_id"]: p for p in products}
+    
     result = []
     for item in wishlist_items:
-        product = await db.products.find_one({"product_id": item["product_id"]}, {"_id": 0})
+        product = product_map.get(item["product_id"])
         if product:
             result.append(WishlistItemResponse(
                 wishlist_id=item["wishlist_id"],
