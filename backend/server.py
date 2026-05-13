@@ -1803,23 +1803,31 @@ async def get_low_stock_products(user: UserResponse = Depends(require_admin)):
 async def get_customer_stats(user: UserResponse = Depends(require_admin)):
     # Get all customers
     customers = await db.users.find({}, {"_id": 0}).to_list(1000)
-    result = []
     
+    if not customers:
+        return []
+    
+    # Batch aggregate all customer order stats in a single query (fix N+1)
+    order_stats_pipeline = [
+        {"$group": {
+            "_id": "$customer_id",
+            "order_count": {"$sum": 1},
+            "total_spent": {"$sum": "$total_amount"}
+        }}
+    ]
+    order_stats_list = await db.orders.aggregate(order_stats_pipeline).to_list(1000)
+    order_stats_map = {s["_id"]: s for s in order_stats_list}
+    
+    result = []
     for customer in customers:
-        # Get customer's orders
-        pipeline = [
-            {"$match": {"customer_id": customer["user_id"]}},
-            {"$group": {"_id": None, "count": {"$sum": 1}, "total": {"$sum": "$total_amount"}}}
-        ]
-        order_stats = await db.orders.aggregate(pipeline).to_list(1)
-        
+        stats = order_stats_map.get(customer["user_id"], {})
         result.append(CustomerStats(
             user_id=customer["user_id"],
             name=customer.get("name", "Unknown"),
             email=customer.get("email", ""),
             phone=customer.get("phone"),
-            order_count=order_stats[0]["count"] if order_stats else 0,
-            total_spent=order_stats[0]["total"] if order_stats else 0
+            order_count=stats.get("order_count", 0),
+            total_spent=stats.get("total_spent", 0)
         ))
     
     return sorted(result, key=lambda x: x.total_spent, reverse=True)
