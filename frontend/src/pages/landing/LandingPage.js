@@ -365,8 +365,8 @@ const LandingPage = () => {
                 <span className="text-4xl font-bold">Free</span>
               </div>
               <ul className="space-y-3 mb-8">
-                {['Up to 50 products', 'Basic analytics', 'Email support'].map((item, i) => (
-                  <li key={i} className="flex items-center gap-2 text-sm text-zinc-400">
+                {['Up to 50 products', 'Basic analytics', 'Email support'].map((item) => (
+                  <li key={item} className="flex items-center gap-2 text-sm text-zinc-400">
                     <CheckCircle className="w-4 h-4 text-teal-400" />
                     {item}
                   </li>
@@ -404,8 +404,8 @@ const LandingPage = () => {
                 <span className="text-zinc-400">/month</span>
               </div>
               <ul className="space-y-3 mb-8">
-                {['Unlimited products', 'Smart Reorder alerts', 'AI analytics', 'Priority support'].map((item, i) => (
-                  <li key={i} className="flex items-center gap-2 text-sm text-zinc-300">
+                {['Unlimited products', 'Smart Reorder alerts', 'AI analytics', 'Priority support'].map((item) => (
+                  <li key={item} className="flex items-center gap-2 text-sm text-zinc-300">
                     <CheckCircle className="w-4 h-4 text-teal-400" />
                     {item}
                   </li>
@@ -436,8 +436,8 @@ const LandingPage = () => {
                 <span className="text-zinc-400">/month</span>
               </div>
               <ul className="space-y-3 mb-8">
-                {['Everything in Pro', 'API access', 'Dedicated manager', 'Multi-store'].map((item, i) => (
-                  <li key={i} className="flex items-center gap-2 text-sm text-zinc-400">
+                {['Everything in Pro', 'API access', 'Dedicated manager', 'Multi-store'].map((item) => (
+                  <li key={item} className="flex items-center gap-2 text-sm text-zinc-400">
                     <CheckCircle className="w-4 h-4 text-teal-400" />
                     {item}
                   </li>

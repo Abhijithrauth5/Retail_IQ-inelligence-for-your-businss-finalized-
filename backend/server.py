@@ -897,10 +897,10 @@ async def upload_kyc_document(
 # ===================== REFERRAL PROGRAM ROUTES =====================
 
 def generate_referral_code(user_id: str) -> str:
-    """Generate a unique referral code"""
+    """Generate a unique referral code using SHA256"""
     import hashlib
     hash_input = f"{user_id}_{datetime.now(timezone.utc).isoformat()}"
-    return hashlib.md5(hash_input.encode()).hexdigest()[:8].upper()
+    return hashlib.sha256(hash_input.encode()).hexdigest()[:8].upper()
 
 @api_router.get("/referral/my-code")
 async def get_my_referral_code(user: UserResponse = Depends(get_current_user)):

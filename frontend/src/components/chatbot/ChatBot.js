@@ -160,7 +160,7 @@ const ChatBot = () => {
                   <div className="space-y-4">
                     {messages.map((msg, i) => (
                       <motion.div
-                        key={i}
+                        key={`${msg.role}-${i}-${msg.content.slice(0, 20)}`}
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}

@@ -186,8 +186,8 @@ const OrdersPage = () => {
                             
                             <h4 className="text-sm font-medium text-zinc-400 mb-3">Order Items</h4>
                             <div className="space-y-3">
-                              {order.items.map((item, i) => (
-                                <div key={i} className="flex items-center justify-between p-3 bg-zinc-800/50 rounded-lg">
+                              {order.items.map((item) => (
+                                <div key={item.product_id || item.product_name} className="flex items-center justify-between p-3 bg-zinc-800/50 rounded-lg">
                                   <div className="flex items-center gap-3">
                                     <Package className="w-5 h-5 text-zinc-500" />
                                     <div>

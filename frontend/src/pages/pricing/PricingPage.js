@@ -255,8 +255,8 @@ const PricingPage = () => {
                   </Button>
 
                   <ul className="space-y-4">
-                    {plan.features.map((feature, i) => (
-                      <li key={i} className="flex items-start gap-3">
+                    {plan.features.map((feature) => (
+                      <li key={feature} className="flex items-start gap-3">
                         <Check className="w-5 h-5 text-teal-400 flex-shrink-0 mt-0.5" />
                         <span className="text-zinc-300">{feature}</span>
                       </li>
@@ -299,8 +299,8 @@ const PricingPage = () => {
                   { feature: 'Multi-Store', starter: false, pro: false, enterprise: true },
                   { feature: 'Dedicated Manager', starter: false, pro: false, enterprise: true },
                   { feature: 'Support', starter: 'Email', pro: 'Priority', enterprise: '24/7 Phone' }
-                ].map((row, i) => (
-                  <tr key={i} className="border-b border-zinc-800/50">
+                ].map((row) => (
+                  <tr key={row.feature} className="border-b border-zinc-800/50">
                     <td className="py-4 px-4 text-zinc-300">{row.feature}</td>
                     <td className="py-4 px-4 text-center">
                       {typeof row.starter === 'boolean' ? (
@@ -351,13 +351,12 @@ const PricingPage = () => {
           </h2>
 
           <div className="space-y-4">
-            {faqs.map((faq, i) => (
+            {faqs.map((faq) => (
               <motion.div
-                key={i}
+                key={faq.question}
                 initial={{ opacity: 0, y: 10 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
-                transition={{ delay: i * 0.1 }}
                 className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6"
               >
                 <h3 className="font-semibold text-lg mb-2 flex items-start gap-3">

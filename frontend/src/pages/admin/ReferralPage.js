@@ -30,10 +30,6 @@ const ReferralPage = () => {
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    fetchReferralData();
-  }, []);
-
   const fetchReferralData = async () => {
     try {
       const headers = { 'Authorization': `Bearer ${token}` };
@@ -55,6 +51,11 @@ const ReferralPage = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchReferralData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   const copyReferralCode = () => {
     if (stats?.referral_code) {
