@@ -40,6 +40,7 @@ const adminMenuItems = [
   { icon: DollarSign, label: 'Sales', path: '/admin/sales' },
   { icon: Truck, label: 'Suppliers', path: '/admin/suppliers' },
   { icon: Gift, label: 'Referrals', path: '/admin/referrals' },
+  { icon: Settings, label: 'Settings', path: '/admin/settings' },
 ];
 
 const customerMenuItems = [

@@ -20,6 +20,7 @@ import CustomersPage from './pages/admin/CustomersPage';
 import SalesPage from './pages/admin/SalesPage';
 import SuppliersPage from './pages/admin/SuppliersPage';
 import ReferralPage from './pages/admin/ReferralPage';
+import SettingsPage from './pages/admin/SettingsPage';
 import StorePage from './pages/store/StorePage';
 import CartPage from './pages/customer/CartPage';
 import OrdersPage from './pages/customer/OrdersPage';
@@ -80,6 +81,9 @@ function AppRouter() {
         } />
         <Route path="/admin/referrals" element={
           <AdminRoute><ReferralPage /></AdminRoute>
+        } />
+        <Route path="/admin/settings" element={
+          <AdminRoute><SettingsPage /></AdminRoute>
         } />
 
         {/* Customer Routes */}

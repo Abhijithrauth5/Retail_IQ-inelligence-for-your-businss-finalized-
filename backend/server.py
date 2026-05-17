@@ -1832,6 +1832,139 @@ async def get_customer_stats(user: UserResponse = Depends(require_admin)):
     
     return sorted(result, key=lambda x: x.total_spent, reverse=True)
 
+# ===================== SETTINGS ROUTES =====================
+
+class ProfileUpdate(BaseModel):
+    name: Optional[str] = None
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+
+class StoreSettings(BaseModel):
+    store_name: Optional[str] = None
+    business_category: Optional[str] = None
+    address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    pincode: Optional[str] = None
+    gstin: Optional[str] = None
+
+class NotificationSettings(BaseModel):
+    email_orders: bool = True
+    email_low_stock: bool = True
+    email_promotions: bool = False
+    sms_orders: bool = True
+    sms_low_stock: bool = True
+    push_enabled: bool = True
+
+class DisplaySettings(BaseModel):
+    currency: str = "INR"
+    language: str = "en"
+    timezone: str = "Asia/Kolkata"
+    low_stock_threshold: int = 10
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str
+
+@api_router.get("/settings")
+async def get_settings(user: UserResponse = Depends(get_current_user)):
+    """Get all user settings"""
+    settings = await db.user_settings.find_one({"user_id": user.user_id}, {"_id": 0})
+    if not settings:
+        # Return defaults
+        return {
+            "store": {},
+            "notifications": {
+                "email_orders": True,
+                "email_low_stock": True,
+                "email_promotions": False,
+                "sms_orders": True,
+                "sms_low_stock": True,
+                "push_enabled": True
+            },
+            "display": {
+                "currency": "INR",
+                "language": "en",
+                "timezone": "Asia/Kolkata",
+                "low_stock_threshold": 10
+            }
+        }
+    return settings
+
+@api_router.put("/settings/profile")
+async def update_profile(data: ProfileUpdate, user: UserResponse = Depends(get_current_user)):
+    """Update user profile"""
+    update_data = {k: v for k, v in data.model_dump().items() if v is not None}
+    
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No data to update")
+    
+    # Check if email is being changed and if it's already taken
+    if "email" in update_data and update_data["email"] != user.email:
+        existing = await db.users.find_one({"email": update_data["email"]}, {"_id": 0})
+        if existing:
+            raise HTTPException(status_code=400, detail="Email already in use")
+    
+    await db.users.update_one(
+        {"user_id": user.user_id},
+        {"$set": update_data}
+    )
+    
+    updated_user = await db.users.find_one({"user_id": user.user_id}, {"_id": 0})
+    return updated_user
+
+@api_router.put("/settings/store")
+async def update_store_settings(data: StoreSettings, user: UserResponse = Depends(get_current_user)):
+    """Update store settings"""
+    await db.user_settings.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"store": data.model_dump(), "user_id": user.user_id}},
+        upsert=True
+    )
+    return {"message": "Store settings updated"}
+
+@api_router.put("/settings/notifications")
+async def update_notification_settings(data: NotificationSettings, user: UserResponse = Depends(get_current_user)):
+    """Update notification preferences"""
+    await db.user_settings.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"notifications": data.model_dump(), "user_id": user.user_id}},
+        upsert=True
+    )
+    return {"message": "Notification settings updated"}
+
+@api_router.put("/settings/display")
+async def update_display_settings(data: DisplaySettings, user: UserResponse = Depends(get_current_user)):
+    """Update display settings"""
+    await db.user_settings.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"display": data.model_dump(), "user_id": user.user_id}},
+        upsert=True
+    )
+    return {"message": "Display settings updated"}
+
+@api_router.put("/settings/password")
+async def change_password(data: PasswordChange, user: UserResponse = Depends(get_current_user)):
+    """Change user password"""
+    # Get current user with password
+    db_user = await db.users.find_one({"user_id": user.user_id})
+    
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Verify current password
+    if not verify_password(data.current_password, db_user.get("password_hash", "")):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    
+    # Hash and save new password
+    new_hash = hash_password(data.new_password)
+    await db.users.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"password_hash": new_hash}}
+    )
+    
+    return {"message": "Password changed successfully"}
+
 # ===================== AI CHAT ROUTES =====================
 
 @api_router.post("/chat", response_model=ChatResponse)
