@@ -340,6 +340,13 @@ const MerchantOnboardingPage = () => {
                   <p className="text-zinc-400">We'll send you an OTP to verify your mobile number</p>
                 </div>
 
+                {/* Demo Mode Notice */}
+                <div className="max-w-md mx-auto p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
+                  <p className="text-xs text-center text-yellow-400">
+                    <span className="font-semibold">Demo Mode:</span> Use any phone number, then enter OTP <code className="bg-yellow-500/20 px-1.5 py-0.5 rounded font-mono">123456</code>
+                  </p>
+                </div>
+
                 <div className="space-y-4 max-w-md mx-auto">
                   <div className="space-y-2">
                     <Label htmlFor="phone">Mobile Number</Label>

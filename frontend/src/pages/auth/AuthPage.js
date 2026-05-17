@@ -343,18 +343,46 @@ const AuthPage = () => {
             Continue with Google
           </Button>
 
-          {/* Admin Demo Credentials */}
-          <div className="mt-6 p-4 bg-violet-500/10 border border-violet-500/30 rounded-lg" data-testid="demo-credentials">
-            <p className="text-center text-sm text-zinc-300 font-medium mb-2">
-              Admin Demo Login
-            </p>
-            <div className="flex items-center justify-center gap-2 text-sm">
-              <span className="text-zinc-400">Email:</span>
-              <code className="bg-zinc-800 px-2 py-1 rounded text-violet-400 font-mono text-xs">admin@retailiq.com</code>
+          {/* Demo Credentials Section */}
+          <div className="mt-6 space-y-3" data-testid="demo-credentials">
+            <p className="text-center text-xs text-zinc-500 uppercase tracking-wider">Demo Accounts for Testing</p>
+            
+            {/* Admin Account */}
+            <div className="p-3 bg-violet-500/10 border border-violet-500/30 rounded-lg">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-violet-400">ADMIN</span>
+                <span className="text-[10px] px-2 py-0.5 bg-violet-500/20 text-violet-300 rounded-full">Basic</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1 text-xs">
+                <span className="text-zinc-500">Email:</span>
+                <code className="text-violet-400 font-mono">admin@retailiq.com</code>
+                <span className="text-zinc-500">Password:</span>
+                <code className="text-violet-400 font-mono">admin123</code>
+              </div>
             </div>
-            <div className="flex items-center justify-center gap-2 text-sm mt-1">
-              <span className="text-zinc-400">Password:</span>
-              <code className="bg-zinc-800 px-2 py-1 rounded text-violet-400 font-mono text-xs">admin123</code>
+            
+            {/* Demo Merchant Account */}
+            <div className="p-3 bg-teal-500/10 border border-teal-500/30 rounded-lg">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-teal-400">MERCHANT ADMIN</span>
+                <span className="text-[10px] px-2 py-0.5 bg-teal-500/20 text-teal-300 rounded-full">Full KYC</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1 text-xs">
+                <span className="text-zinc-500">Email:</span>
+                <code className="text-teal-400 font-mono text-[11px]">demo.merchant@retailiq.com</code>
+                <span className="text-zinc-500">Password:</span>
+                <code className="text-teal-400 font-mono">demo123</code>
+              </div>
+              <div className="mt-2 pt-2 border-t border-teal-500/20 text-[10px] text-zinc-500">
+                <span className="text-teal-400">Rajesh Kumar</span> • Kumar Electronics • Pro Plan
+              </div>
+            </div>
+
+            {/* Partner Signup Info */}
+            <div className="p-3 bg-zinc-800/50 border border-zinc-700 rounded-lg">
+              <p className="text-xs text-zinc-400 text-center">
+                <span className="text-zinc-300">New Merchant?</span> Use OTP <code className="text-yellow-400 font-mono">123456</code> during signup
+              </p>
             </div>
           </div>
         </div>
