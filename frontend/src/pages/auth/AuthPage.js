@@ -378,6 +378,23 @@ const AuthPage = () => {
               </div>
             </div>
 
+            {/* Fresh Merchant - New User Experience */}
+            <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-amber-400">FRESH MERCHANT</span>
+                <span className="text-[10px] px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded-full">New User</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1 text-xs">
+                <span className="text-zinc-500">Email:</span>
+                <code className="text-amber-400 font-mono text-[11px]">fresh.merchant@retailiq.com</code>
+                <span className="text-zinc-500">Password:</span>
+                <code className="text-amber-400 font-mono">fresh123</code>
+              </div>
+              <div className="mt-2 pt-2 border-t border-amber-500/20 text-[10px] text-zinc-500">
+                Starts with <span className="text-amber-400">zero data</span> - See onboarding & empty states
+              </div>
+            </div>
+
             {/* Partner Signup Info */}
             <div className="p-3 bg-zinc-800/50 border border-zinc-700 rounded-lg">
               <p className="text-xs text-zinc-400 text-center">

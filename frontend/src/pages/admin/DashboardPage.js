@@ -3,6 +3,14 @@ import { motion } from 'framer-motion';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import StoreMap from '../../components/maps/StoreMap';
+import OnboardingChecklist from '../../components/onboarding/OnboardingChecklist';
+import {
+  EmptyKPICard,
+  EmptyRevenueChart,
+  EmptyTopProductsChart,
+  EmptyOrdersChart,
+  EmptyLowStockAlerts
+} from '../../components/onboarding/EmptyStates';
 import {
   AreaChart,
   Area,
@@ -27,6 +35,7 @@ import {
   MapPin
 } from 'lucide-react';
 import { formatCurrency, useConfig } from '../../contexts/ConfigContext';
+import { useAuth } from '../../contexts/AuthContext';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL;
 
@@ -78,11 +87,24 @@ const KPICard = ({ title, value, change, icon: Icon, trend, delay }) => (
 
 const DashboardPage = () => {
   const { currencySymbol } = useConfig();
+  const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const [salesTrend, setSalesTrend] = useState([]);
   const [topProducts, setTopProducts] = useState([]);
   const [lowStock, setLowStock] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  // Check if this is a new merchant with no data
+  const isNewMerchant = stats && 
+    stats.total_revenue === 0 && 
+    stats.total_products === 0 && 
+    stats.today_orders === 0;
+
+  // Check if merchant has some progress but not complete
+  const hasPartialProgress = stats && (
+    stats.total_products > 0 || 
+    stats.total_revenue > 0
+  );
 
   useEffect(() => {
     const fetchData = async () => {
@@ -113,49 +135,106 @@ const DashboardPage = () => {
 
   const COLORS = ['#7c3aed', '#2dd4bf', '#f472b6', '#3b82f6', '#fbbf24'];
 
+  // Get welcome message based on user and time
+  const getWelcomeMessage = () => {
+    const hour = new Date().getHours();
+    const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    const name = user?.name?.split(' ')[0] || 'there';
+    return `${greeting}, ${name}!`;
+  };
+
   return (
     <DashboardLayout>
       <div className="space-y-8">
         {/* Header */}
         <div>
-          <h1 className="text-2xl lg:text-3xl font-bold font-['Outfit']">Dashboard</h1>
-          <p className="text-zinc-400 mt-1">Welcome back! Here's your store overview.</p>
+          <h1 className="text-2xl lg:text-3xl font-bold font-['Outfit']" data-testid="dashboard-header">
+            {isNewMerchant ? getWelcomeMessage() : 'Dashboard'}
+          </h1>
+          <p className="text-zinc-400 mt-1">
+            {isNewMerchant 
+              ? "Let's set up your store and start selling!" 
+              : "Welcome back! Here's your store overview."}
+          </p>
         </div>
 
-        {/* KPI Cards */}
+        {/* Onboarding Checklist for New Merchants */}
+        {(isNewMerchant || !hasPartialProgress) && !loading && (
+          <OnboardingChecklist stats={stats} />
+        )}
+
+        {/* KPI Cards - Show empty states for new merchants */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
-          <KPICard
-            title="Total Revenue"
-            value={stats ? formatCurrency(stats.total_revenue, currencySymbol) : `${currencySymbol}0`}
-            change="+12.5% from last month"
-            icon={DollarSign}
-            trend="up"
-            delay={0}
-          />
-          <KPICard
-            title="Today's Orders"
-            value={stats?.today_orders || 0}
-            change="+8.2% from yesterday"
-            icon={ShoppingCart}
-            trend="up"
-            delay={0.1}
-          />
-          <KPICard
-            title="Total Products"
-            value={stats?.total_products || 0}
-            icon={Package}
-            delay={0.2}
-          />
-          <KPICard
-            title="Low Stock"
-            value={stats?.low_stock_count || 0}
-            icon={AlertTriangle}
-            delay={0.3}
-          />
+          {isNewMerchant ? (
+            <>
+              <EmptyKPICard 
+                title="Total Revenue" 
+                icon={DollarSign} 
+                delay={0} 
+                hint="Start selling to track revenue"
+              />
+              <EmptyKPICard 
+                title="Today's Orders" 
+                icon={ShoppingCart} 
+                delay={0.1}
+                hint="Orders will appear here" 
+              />
+              <EmptyKPICard 
+                title="Total Products" 
+                icon={Package} 
+                delay={0.2}
+                hint="Add products to get started" 
+              />
+              <EmptyKPICard 
+                title="Low Stock" 
+                icon={AlertTriangle} 
+                delay={0.3}
+                hint="Stock alerts will show here" 
+              />
+            </>
+          ) : (
+            <>
+              <KPICard
+                title="Total Revenue"
+                value={stats ? formatCurrency(stats.total_revenue, currencySymbol) : `${currencySymbol}0`}
+                change={stats?.total_revenue > 0 ? "+12.5% from last month" : undefined}
+                icon={DollarSign}
+                trend="up"
+                delay={0}
+              />
+              <KPICard
+                title="Today's Orders"
+                value={stats?.today_orders || 0}
+                change={stats?.today_orders > 0 ? "+8.2% from yesterday" : undefined}
+                icon={ShoppingCart}
+                trend="up"
+                delay={0.1}
+              />
+              <KPICard
+                title="Total Products"
+                value={stats?.total_products || 0}
+                icon={Package}
+                delay={0.2}
+              />
+              <KPICard
+                title="Low Stock"
+                value={stats?.low_stock_count || 0}
+                icon={AlertTriangle}
+                delay={0.3}
+              />
+            </>
+          )}
         </div>
 
-        {/* Charts Row */}
+        {/* Charts Row - Show empty states for new merchants */}
         <div className="grid lg:grid-cols-3 gap-6">
+          {isNewMerchant ? (
+            <>
+              <EmptyRevenueChart delay={0.4} />
+              <EmptyTopProductsChart delay={0.5} />
+            </>
+          ) : (
+            <>
           {/* Revenue Chart - Large */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -259,11 +338,16 @@ const DashboardPage = () => {
               </CardContent>
             </Card>
           </motion.div>
+            </>
+          )}
         </div>
 
         {/* Bottom Row */}
         <div className="grid lg:grid-cols-2 gap-6">
           {/* Orders Chart */}
+          {isNewMerchant ? (
+            <EmptyOrdersChart delay={0.6} />
+          ) : (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -293,8 +377,14 @@ const DashboardPage = () => {
               </CardContent>
             </Card>
           </motion.div>
+          )}
 
           {/* Low Stock Alerts */}
+          {isNewMerchant ? (
+            <EmptyLowStockAlerts delay={0.7} hasProducts={false} />
+          ) : lowStock.length === 0 && stats?.total_products > 0 ? (
+            <EmptyLowStockAlerts delay={0.7} hasProducts={true} />
+          ) : (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -345,6 +435,7 @@ const DashboardPage = () => {
               </CardContent>
             </Card>
           </motion.div>
+          )}
         </div>
 
         {/* Store Locations Map */}

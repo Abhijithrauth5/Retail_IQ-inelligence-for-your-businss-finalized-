@@ -1257,6 +1257,7 @@ async def create_product(data: ProductCreate, user: UserResponse = Depends(requi
     product_id = f"prod_{uuid.uuid4().hex[:12]}"
     product_doc = {
         "product_id": product_id,
+        "owner_id": user.user_id,  # Multi-tenant: track who created this product
         **data.model_dump(),
         "created_at": datetime.now(timezone.utc).isoformat()
     }
@@ -1786,25 +1787,50 @@ async def remove_from_wishlist(wishlist_id: str, user: UserResponse = Depends(ge
 
 @api_router.get("/analytics/dashboard", response_model=DashboardStats)
 async def get_dashboard_stats(user: UserResponse = Depends(require_admin)):
+    # Check if user has their own products (multi-tenant check)
+    user_products_count = await db.products.count_documents({"owner_id": user.user_id, "is_active": True})
+    
+    # If user has their own products, show only their data
+    # Otherwise, check if they're the main admin (admin@retailiq.com) to show all demo data
+    # Fresh merchants see zero until they add their own products
+    is_main_admin = user.email == "admin@retailiq.com"
+    
+    if user_products_count > 0:
+        # User has their own products - show only their data
+        product_filter = {"owner_id": user.user_id, "is_active": True}
+        order_filter_base = {"owner_id": user.user_id}
+    elif is_main_admin:
+        # Main admin - show all data (including demo data without owner_id)
+        product_filter = {"is_active": True}
+        order_filter_base = {}
+    else:
+        # Fresh merchant with no products yet - show zeros
+        return DashboardStats(
+            total_revenue=0,
+            today_orders=0,
+            total_products=0,
+            low_stock_count=0
+        )
+    
     # Total revenue
-    pipeline = [{"$group": {"_id": None, "total": {"$sum": "$total_amount"}}}]
+    pipeline = [
+        {"$match": order_filter_base} if order_filter_base else {"$match": {}},
+        {"$group": {"_id": None, "total": {"$sum": "$total_amount"}}}
+    ]
     result = await db.orders.aggregate(pipeline).to_list(1)
     total_revenue = result[0]["total"] if result else 0
     
     # Today's orders
     today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-    today_orders = await db.orders.count_documents({
-        "created_at": {"$gte": today_start.isoformat()}
-    })
+    today_filter = {**order_filter_base, "created_at": {"$gte": today_start.isoformat()}}
+    today_orders = await db.orders.count_documents(today_filter)
     
     # Total products
-    total_products = await db.products.count_documents({"is_active": True})
+    total_products = await db.products.count_documents(product_filter)
     
     # Low stock
-    low_stock = await db.products.count_documents({
-        "is_active": True,
-        "$expr": {"$lte": ["$stock_quantity", "$reorder_level"]}
-    })
+    low_stock_filter = {**product_filter, "$expr": {"$lte": ["$stock_quantity", "$reorder_level"]}}
+    low_stock = await db.products.count_documents(low_stock_filter)
     
     return DashboardStats(
         total_revenue=total_revenue,
@@ -1815,14 +1841,32 @@ async def get_dashboard_stats(user: UserResponse = Depends(require_admin)):
 
 @api_router.get("/analytics/sales-trend", response_model=List[SalesTrend])
 async def get_sales_trend(days: int = 7, user: UserResponse = Depends(require_admin)):
+    # Multi-tenant check
+    user_products_count = await db.products.count_documents({"owner_id": user.user_id, "is_active": True})
+    is_main_admin = user.email == "admin@retailiq.com"
+    
+    if user_products_count > 0:
+        order_filter_base = {"owner_id": user.user_id}
+    elif is_main_admin:
+        order_filter_base = {}
+    else:
+        # Fresh merchant - return empty trend
+        results = []
+        for i in range(days - 1, -1, -1):
+            date = datetime.now(timezone.utc) - timedelta(days=i)
+            start = date.replace(hour=0, minute=0, second=0, microsecond=0)
+            results.append(SalesTrend(date=start.strftime("%Y-%m-%d"), revenue=0, orders=0))
+        return results
+    
     results = []
     for i in range(days - 1, -1, -1):
         date = datetime.now(timezone.utc) - timedelta(days=i)
         start = date.replace(hour=0, minute=0, second=0, microsecond=0)
         end = start + timedelta(days=1)
         
+        date_filter = {**order_filter_base, "created_at": {"$gte": start.isoformat(), "$lt": end.isoformat()}}
         pipeline = [
-            {"$match": {"created_at": {"$gte": start.isoformat(), "$lt": end.isoformat()}}},
+            {"$match": date_filter},
             {"$group": {"_id": None, "total": {"$sum": "$total_amount"}, "count": {"$sum": 1}}}
         ]
         result = await db.orders.aggregate(pipeline).to_list(1)
@@ -1837,7 +1881,20 @@ async def get_sales_trend(days: int = 7, user: UserResponse = Depends(require_ad
 
 @api_router.get("/analytics/top-products")
 async def get_top_products(limit: int = 5, user: UserResponse = Depends(require_admin)):
+    # Multi-tenant check
+    user_products_count = await db.products.count_documents({"owner_id": user.user_id, "is_active": True})
+    is_main_admin = user.email == "admin@retailiq.com"
+    
+    if user_products_count > 0:
+        order_filter_base = {"owner_id": user.user_id}
+    elif is_main_admin:
+        order_filter_base = {}
+    else:
+        # Fresh merchant - return empty
+        return []
+    
     pipeline = [
+        {"$match": order_filter_base} if order_filter_base else {"$match": {}},
         {"$unwind": "$items"},
         {"$group": {
             "_id": "$items.product_id",
@@ -1853,10 +1910,19 @@ async def get_top_products(limit: int = 5, user: UserResponse = Depends(require_
 
 @api_router.get("/analytics/low-stock")
 async def get_low_stock_products(user: UserResponse = Depends(require_admin)):
-    products = await db.products.find(
-        {"is_active": True, "$expr": {"$lte": ["$stock_quantity", "$reorder_level"]}},
-        {"_id": 0}
-    ).to_list(100)
+    # Multi-tenant check
+    user_products_count = await db.products.count_documents({"owner_id": user.user_id, "is_active": True})
+    is_main_admin = user.email == "admin@retailiq.com"
+    
+    if user_products_count > 0:
+        product_filter = {"owner_id": user.user_id, "is_active": True, "$expr": {"$lte": ["$stock_quantity", "$reorder_level"]}}
+    elif is_main_admin:
+        product_filter = {"is_active": True, "$expr": {"$lte": ["$stock_quantity", "$reorder_level"]}}
+    else:
+        # Fresh merchant - return empty
+        return []
+    
+    products = await db.products.find(product_filter, {"_id": 0}).to_list(100)
     return products
 
 @api_router.get("/analytics/customers", response_model=List[CustomerStats])
@@ -2096,7 +2162,7 @@ async def update_user_role(user_id: str, role: str, admin: UserResponse = Depend
     return {"message": f"Role updated to {role}"}
 
 @api_router.put("/profile")
-async def update_profile(
+async def update_user_profile_simple(
     name: Optional[str] = None,
     phone: Optional[str] = None,
     address: Optional[str] = None,
@@ -2217,6 +2283,64 @@ async def seed_data():
         })
     
     return {"message": "Data seeded successfully", "admin_email": "admin@retailiq.com", "admin_password": "admin123"}
+
+@api_router.post("/seed/fresh-merchant")
+async def seed_fresh_merchant():
+    """Create a fresh merchant account with NO data for testing new user experience"""
+    fresh_email = "fresh.merchant@retailiq.com"
+    
+    # Check if already exists
+    existing = await db.users.find_one({"email": fresh_email}, {"_id": 0})
+    if existing:
+        # Return existing account details
+        return {
+            "message": "Fresh merchant account already exists",
+            "email": fresh_email,
+            "password": "fresh123",
+            "note": "This account has NO products, orders, or data - perfect for testing new user experience"
+        }
+    
+    # Create fresh merchant user
+    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    merchant_id = f"merch_{uuid.uuid4().hex[:12]}"
+    
+    await db.users.insert_one({
+        "user_id": user_id,
+        "email": fresh_email,
+        "name": "Fresh Merchant",
+        "phone": "+919999988888",
+        "password_hash": hash_password("fresh123"),
+        "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    
+    # Set role as admin (merchant)
+    await db.user_roles.insert_one({"user_id": user_id, "role": "admin"})
+    
+    # Create merchant profile (but NO products, orders, or suppliers)
+    await db.merchants.insert_one({
+        "merchant_id": merchant_id,
+        "user_id": user_id,
+        "email": fresh_email,
+        "name": "Fresh Merchant",
+        "phone": "+919999988888",
+        "shop_name": "My New Store",
+        "business_category": "General",
+        "store_address": "New Store Address",
+        "city": "Mumbai",
+        "state": "Maharashtra",
+        "pincode": "400001",
+        "kyc_status": "verified",
+        "onboarding_status": "active",
+        "subscription_plan": "starter",
+        "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    
+    return {
+        "message": "Fresh merchant account created successfully",
+        "email": fresh_email,
+        "password": "fresh123",
+        "note": "This account has NO products, orders, or data - perfect for testing new user experience"
+    }
 
 # Include router and middleware
 app.include_router(api_router)

@@ -2,11 +2,12 @@
 
 ## Admin Accounts
 
-### Default Admin
+### Default Admin (with demo data)
 - **Email**: admin@retailiq.com
 - **Password**: admin123
 - **Role**: Admin
 - **Referral Code**: 42CA278F
+- **Note**: This account has pre-populated demo data (products, orders, revenue)
 
 ### Demo Merchant Admin (Full KYC)
 - **Email**: demo.merchant@retailiq.com
@@ -23,6 +24,14 @@
 - **Account (Last 4)**: 6789
 - **IFSC**: HDFC0001234
 - **Subscription**: Pro (₹999/month)
+- **Note**: This account has demo data
+
+### Fresh Merchant (NEW USER EXPERIENCE)
+- **Email**: fresh.merchant@retailiq.com
+- **Password**: fresh123
+- **Role**: Admin
+- **Note**: This account starts with ZERO data - perfect for testing new user onboarding experience
+- **Shows**: Welcome checklist, guided tour, empty state UI
 
 ## Test Customer
 - Create via signup page or Google OAuth
