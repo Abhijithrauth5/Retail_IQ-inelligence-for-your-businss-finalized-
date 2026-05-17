@@ -626,11 +626,14 @@ async def logout(request: Request, response: Response):
 
 # ===================== MERCHANT ONBOARDING ROUTES =====================
 
+# Demo OTP code for testing (when Twilio trial can't send to unverified numbers)
+DEMO_OTP_CODE = "123456"
+
 # Initialize Twilio client
 def get_twilio_client():
     account_sid = os.environ.get("TWILIO_ACCOUNT_SID")
     auth_token = os.environ.get("TWILIO_AUTH_TOKEN")
-    if not account_sid or not auth_token:
+    if not account_sid or not auth_token or account_sid.startswith("YOUR_"):
         return None
     from twilio.rest import Client
     return Client(account_sid, auth_token)
@@ -638,18 +641,34 @@ def get_twilio_client():
 @api_router.post("/merchant/send-otp")
 async def send_otp(request: SendOTPRequest):
     """Send OTP to phone number for merchant verification"""
+    phone = request.phone_number
+    if not phone.startswith("+"):
+        phone = f"+91{phone}"
+    
+    # Check if phone already registered
+    existing_merchant = await db.merchants.find_one({"phone": phone}, {"_id": 0})
+    if existing_merchant:
+        raise HTTPException(status_code=400, detail="This phone number is already registered. Please login instead.")
+    
     twilio_client = get_twilio_client()
     verify_service = os.environ.get("TWILIO_VERIFY_SERVICE")
     
+    # If Twilio not configured or in demo mode, use demo OTP
     if not twilio_client or not verify_service:
-        raise HTTPException(status_code=500, detail="SMS service not configured. Please contact support.")
+        # Store demo OTP request
+        await db.otp_requests.insert_one({
+            "phone_number": phone,
+            "status": "pending",
+            "demo_mode": True,
+            "created_at": datetime.now(timezone.utc).isoformat()
+        })
+        return {
+            "status": "pending", 
+            "message": "Demo mode: Use OTP code 123456",
+            "demo_mode": True
+        }
     
     try:
-        # Ensure phone number is in E.164 format
-        phone = request.phone_number
-        if not phone.startswith("+"):
-            phone = f"+91{phone}"  # Default to India
-        
         verification = twilio_client.verify.v2.services(verify_service) \
             .verifications.create(to=phone, channel="sms")
         
@@ -657,43 +676,84 @@ async def send_otp(request: SendOTPRequest):
         await db.otp_requests.insert_one({
             "phone_number": phone,
             "status": verification.status,
+            "demo_mode": False,
             "created_at": datetime.now(timezone.utc).isoformat()
         })
         
-        return {"status": verification.status, "message": "OTP sent successfully"}
+        return {"status": verification.status, "message": "OTP sent successfully", "demo_mode": False}
     except Exception as e:
-        logger.error(f"OTP send error: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        error_msg = str(e)
+        logger.error(f"OTP send error: {error_msg}")
+        
+        # Fall back to demo mode for any Twilio error (trial limitations, auth issues, etc.)
+        await db.otp_requests.insert_one({
+            "phone_number": phone,
+            "status": "pending",
+            "demo_mode": True,
+            "created_at": datetime.now(timezone.utc).isoformat()
+        })
+        return {
+            "status": "pending",
+            "message": "Demo mode: Use OTP code 123456",
+            "demo_mode": True
+        }
 
 @api_router.post("/merchant/verify-otp")
 async def verify_otp(request: VerifyOTPRequest):
     """Verify OTP code for merchant phone verification"""
-    twilio_client = get_twilio_client()
-    verify_service = os.environ.get("TWILIO_VERIFY_SERVICE")
+    phone = request.phone_number
+    if not phone.startswith("+"):
+        phone = f"+91{phone}"
     
-    if not twilio_client or not verify_service:
-        raise HTTPException(status_code=500, detail="SMS service not configured")
+    # Check for demo mode OTP
+    otp_request = await db.otp_requests.find_one(
+        {"phone_number": phone},
+        {"_id": 0},
+        sort=[("created_at", -1)]
+    )
     
-    try:
-        phone = request.phone_number
-        if not phone.startswith("+"):
-            phone = f"+91{phone}"
-        
-        verification_check = twilio_client.verify.v2.services(verify_service) \
-            .verification_checks.create(to=phone, code=request.code)
-        
-        is_valid = verification_check.status == "approved"
-        
-        # Update verification status
+    # Handle demo mode verification
+    if otp_request and otp_request.get("demo_mode"):
+        is_valid = request.code == DEMO_OTP_CODE
         if is_valid:
             await db.phone_verifications.update_one(
                 {"phone_number": phone},
                 {
                     "$set": {
                         "verified": True,
-                        "verified_at": datetime.now(timezone.utc).isoformat()
+                        "verified_at": datetime.now(timezone.utc).isoformat(),
+                        "demo_mode": True
                     }
                 },
+                upsert=True
+            )
+        return {"valid": is_valid, "status": "approved" if is_valid else "failed", "demo_mode": True}
+    
+    # Real Twilio verification
+    twilio_client = get_twilio_client()
+    verify_service = os.environ.get("TWILIO_VERIFY_SERVICE")
+    
+    if not twilio_client or not verify_service:
+        # Fallback to demo mode
+        is_valid = request.code == DEMO_OTP_CODE
+        if is_valid:
+            await db.phone_verifications.update_one(
+                {"phone_number": phone},
+                {"$set": {"verified": True, "verified_at": datetime.now(timezone.utc).isoformat()}},
+                upsert=True
+            )
+        return {"valid": is_valid, "status": "approved" if is_valid else "failed"}
+    
+    try:
+        verification_check = twilio_client.verify.v2.services(verify_service) \
+            .verification_checks.create(to=phone, code=request.code)
+        
+        is_valid = verification_check.status == "approved"
+        
+        if is_valid:
+            await db.phone_verifications.update_one(
+                {"phone_number": phone},
+                {"$set": {"verified": True, "verified_at": datetime.now(timezone.utc).isoformat()}},
                 upsert=True
             )
         
@@ -721,12 +781,12 @@ async def register_merchant(data: MerchantOnboardingRequest):
     # Check if email already exists
     existing_user = await db.users.find_one({"email": data.email}, {"_id": 0})
     if existing_user:
-        raise HTTPException(status_code=400, detail="Email already registered")
+        raise HTTPException(status_code=409, detail="This email is already registered. Please login or use a different email.")
     
     # Check if phone already registered
     existing_merchant = await db.merchants.find_one({"phone": phone}, {"_id": 0})
     if existing_merchant:
-        raise HTTPException(status_code=400, detail="Phone number already registered as merchant")
+        raise HTTPException(status_code=409, detail="This phone number is already registered. Please login instead.")
     
     # Create user account
     user_id = f"user_{uuid.uuid4().hex[:12]}"

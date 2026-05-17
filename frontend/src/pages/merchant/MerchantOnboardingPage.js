@@ -103,11 +103,28 @@ const MerchantOnboardingPage = () => {
       const data = await response.json();
       
       if (!response.ok) {
-        throw new Error(data.detail || 'Failed to send OTP');
+        // Handle already registered case
+        if (response.status === 400 && data.detail?.includes('already registered')) {
+          toast.error(data.detail, {
+            action: {
+              label: 'Login',
+              onClick: () => navigate('/auth')
+            }
+          });
+        } else {
+          throw new Error(data.detail || 'Failed to send OTP');
+        }
+        return;
       }
       
       setOtpSent(true);
-      toast.success('OTP sent to your phone number!');
+      
+      // Show demo mode message if applicable
+      if (data.demo_mode) {
+        toast.success('Demo mode: Use OTP code 123456', { duration: 10000 });
+      } else {
+        toast.success('OTP sent to your phone number!');
+      }
     } catch (error) {
       toast.error(error.message);
     } finally {
@@ -158,6 +175,11 @@ const MerchantOnboardingPage = () => {
       return;
     }
     
+    if (formData.password.length < 6) {
+      toast.error('Password must be at least 6 characters');
+      return;
+    }
+    
     setLoading(true);
     try {
       const response = await fetch(`${API_URL}/api/merchant/register`, {
@@ -191,7 +213,19 @@ const MerchantOnboardingPage = () => {
       const data = await response.json();
       
       if (!response.ok) {
-        throw new Error(data.detail || 'Registration failed');
+        // Handle already registered cases (409 Conflict)
+        if (response.status === 409) {
+          toast.error(data.detail, {
+            action: {
+              label: 'Go to Login',
+              onClick: () => navigate('/auth')
+            },
+            duration: 8000
+          });
+        } else {
+          throw new Error(data.detail || 'Registration failed');
+        }
+        return;
       }
       
       // Store token and redirect
