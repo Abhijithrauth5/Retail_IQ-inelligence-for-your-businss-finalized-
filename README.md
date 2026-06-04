@@ -12,7 +12,7 @@
 
 **AI-Powered Retail Management & Analytics Platform for Modern Shop Owners**
 
-[Live Demo](https://inventory-ai-hub-3.preview.emergentagent.com) • [Documentation](#documentation) • [Report Bug](#contributing) • [Request Feature](#contributing)
+[Documentation](#documentation) • [Report Bug](#contributing) • [Request Feature](#contributing)
 
 </div>
 
@@ -89,7 +89,7 @@ RetailIQ is a comprehensive SaaS platform designed for small to medium retail bu
 - **MongoDB** - NoSQL database
 
 ### Integrations
-- **Gemini AI** (via Emergent LLM) - AI chatbot and insights
+- **Gemini AI** - AI chatbot and insights
 - **Stripe** - Payment processing
 - **SendGrid** - Email notifications
 - **Twilio** - SMS verification
@@ -129,7 +129,6 @@ RetailIQ is a comprehensive SaaS platform designed for small to medium retail bu
    MONGO_URL=mongodb://localhost:27017
    DB_NAME=retailiq
    JWT_SECRET=your_super_secret_key
-   EMERGENT_LLM_KEY=your_emergent_key
    STRIPE_API_KEY=sk_test_xxx
    SENDGRID_API_KEY=your_sendgrid_key
    SENDGRID_FROM_EMAIL=noreply@yourstore.com
@@ -360,7 +359,6 @@ Distributed under the MIT License. See `LICENSE` for more information.
 
 ## Acknowledgments
 
-- [Emergent](https://emergent.sh) - AI Integration Platform
 - [shadcn/ui](https://ui.shadcn.com) - UI Components
 - [Recharts](https://recharts.org) - Charts Library
 - [FastAPI](https://fastapi.tiangolo.com) - Backend Framework

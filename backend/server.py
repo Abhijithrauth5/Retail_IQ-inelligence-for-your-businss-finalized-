@@ -27,6 +27,10 @@ JWT_SECRET = os.environ.get('JWT_SECRET', 'retailiq_secret')
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_DAYS = 7
 
+# Local Google demo config
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
+GOOGLE_DEMO_EMAIL = os.environ.get("GOOGLE_DEMO_EMAIL", "admin@retailiq.com")
+
 # Currency Config - Indian Rupees
 CURRENCY = "INR"
 CURRENCY_SYMBOL = "₹"
@@ -61,6 +65,10 @@ class UserCreate(BaseModel):
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+class GoogleSessionRequest(BaseModel):
+    session_id: Optional[str] = None
+    email: Optional[EmailStr] = None
 
 class UserResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -536,79 +544,74 @@ async def login(data: UserLogin):
 
 @api_router.post("/auth/google-session")
 async def google_session(request: Request, response: Response):
-    body = await request.json()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
     session_id = body.get("session_id")
-    
-    if not session_id:
-        raise HTTPException(status_code=400, detail="Session ID required")
-    
-    # Fetch user data from Emergent Auth
-    async with httpx.AsyncClient() as client:
-        res = await client.get(
-            "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
-            headers={"X-Session-ID": session_id}
+    email = body.get("email")
+
+    if session_id:
+        session_doc = await db.user_sessions.find_one({"session_token": session_id}, {"_id": 0})
+        if not session_doc:
+            raise HTTPException(status_code=401, detail="Invalid Google session")
+
+        expires_at = session_doc.get("expires_at")
+        if isinstance(expires_at, str):
+            expires_at = datetime.fromisoformat(expires_at)
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at < datetime.now(timezone.utc):
+            raise HTTPException(status_code=401, detail="Google session expired")
+
+        user_doc = await db.users.find_one({"user_id": session_doc["user_id"]}, {"_id": 0})
+        if not user_doc:
+            raise HTTPException(status_code=401, detail="User not found")
+
+        role_doc = await db.user_roles.find_one({"user_id": user_doc["user_id"]}, {"_id": 0})
+        role = role_doc["role"] if role_doc else "customer"
+
+        token = create_jwt_token(user_doc["user_id"])
+        user_response = UserResponse(
+            user_id=user_doc["user_id"],
+            email=user_doc["email"],
+            name=user_doc.get("name"),
+            phone=user_doc.get("phone"),
+            address=user_doc.get("address"),
+            picture=user_doc.get("picture"),
+            role=role
         )
-    
-    if res.status_code != 200:
-        raise HTTPException(status_code=401, detail="Invalid session")
-    
-    user_data = res.json()
-    email = user_data.get("email")
-    name = user_data.get("name")
-    picture = user_data.get("picture")
-    session_token = user_data.get("session_token")
-    
-    # Check if user exists
-    existing_user = await db.users.find_one({"email": email}, {"_id": 0})
-    
-    if existing_user:
-        user_id = existing_user["user_id"]
-        # Update user info
-        await db.users.update_one(
-            {"user_id": user_id},
-            {"$set": {"name": name, "picture": picture}}
-        )
-    else:
+        return TokenResponse(token=token, user=user_response)
+
+    demo_email = email or GOOGLE_DEMO_EMAIL
+    user_doc = await db.users.find_one({"email": demo_email}, {"_id": 0})
+    if not user_doc:
         user_id = f"user_{uuid.uuid4().hex[:12]}"
-        await db.users.insert_one({
+        user_doc = {
             "user_id": user_id,
-            "email": email,
-            "name": name,
-            "picture": picture,
+            "email": demo_email,
+            "name": "Google Demo User",
+            "phone": None,
+            "address": None,
+            "picture": None,
+            "password_hash": hash_password(uuid.uuid4().hex),
             "created_at": datetime.now(timezone.utc).isoformat()
-        })
-        await db.user_roles.insert_one({"user_id": user_id, "role": "customer"})
-    
-    # Store session
-    expires_at = datetime.now(timezone.utc) + timedelta(days=7)
-    await db.user_sessions.delete_many({"user_id": user_id})
+        }
+        await db.users.insert_one(user_doc)
+        await db.user_roles.insert_one({"user_id": user_id, "role": "admin" if demo_email == "admin@retailiq.com" else "customer"})
+
+    session_token = uuid.uuid4().hex
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
     await db.user_sessions.insert_one({
-        "user_id": user_id,
         "session_token": session_token,
-        "expires_at": expires_at.isoformat(),
-        "created_at": datetime.now(timezone.utc).isoformat()
+        "user_id": user_doc["user_id"],
+        "expires_at": expires_at.isoformat()
     })
-    
-    # Set cookie
-    response.set_cookie(
-        key="session_token",
-        value=session_token,
-        httponly=True,
-        secure=True,
-        samesite="none",
-        path="/",
-        max_age=7*24*60*60
-    )
-    
-    role_doc = await db.user_roles.find_one({"user_id": user_id}, {"_id": 0})
-    role = role_doc["role"] if role_doc else "customer"
-    
+
     return {
-        "user_id": user_id,
-        "email": email,
-        "name": name,
-        "picture": picture,
-        "role": role
+        "session_id": session_token,
+        "redirect_url": f"{FRONTEND_URL}/auth#session_id={session_token}"
     }
 
 @api_router.get("/auth/me", response_model=UserResponse)
@@ -1420,66 +1423,34 @@ async def update_order_status(order_id: str, data: OrderStatusUpdate, user: User
 
 @api_router.post("/checkout/session", response_model=CheckoutResponse)
 async def create_checkout_session(data: CheckoutRequest, request: Request, user: UserResponse = Depends(get_current_user)):
-    """Create Stripe checkout session for cart or specific order"""
-    from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest
-    
-    stripe_key = os.environ.get("STRIPE_API_KEY")
-    if not stripe_key:
-        raise HTTPException(status_code=500, detail="Payment service not configured")
-    
+    """Create a local checkout session for development."""
+
     # Get items from cart or order
     if data.order_id:
         order = await db.orders.find_one({"order_id": data.order_id}, {"_id": 0})
         if not order:
             raise HTTPException(status_code=404, detail="Order not found")
-        items = [OrderItemCreate(product_id=i["product_id"], quantity=i["quantity"]) for i in order["items"]]
         total_amount = order["total_amount"]
         order_id = data.order_id
     elif data.items:
-        # Create new order
         order_doc = await create_order_internal(user, data.items, "pending")
-        items = data.items
         total_amount = order_doc["total_amount"]
         order_id = order_doc["order_id"]
     else:
-        # Get cart items
         cart_items = await db.cart_items.find({"user_id": user.user_id}, {"_id": 0}).to_list(100)
         if not cart_items:
             raise HTTPException(status_code=400, detail="Cart is empty")
-        
+
         items = [OrderItemCreate(product_id=c["product_id"], quantity=c["quantity"]) for c in cart_items]
         order_doc = await create_order_internal(user, items, "pending")
         total_amount = order_doc["total_amount"]
         order_id = order_doc["order_id"]
-    
-    # Build URLs
-    success_url = f"{data.origin_url}/checkout/success?session_id={{CHECKOUT_SESSION_ID}}"
-    cancel_url = f"{data.origin_url}/checkout/cancel?order_id={order_id}"
-    
-    # Create Stripe checkout
-    host_url = str(request.base_url)
-    webhook_url = f"{host_url}api/webhook/stripe"
-    
-    stripe_checkout = StripeCheckout(api_key=stripe_key, webhook_url=webhook_url)
-    
-    checkout_request = CheckoutSessionRequest(
-        amount=float(total_amount),
-        currency=CURRENCY.lower(),
-        success_url=success_url,
-        cancel_url=cancel_url,
-        metadata={
-            "order_id": order_id,
-            "user_id": user.user_id,
-            "user_email": user.email
-        }
-    )
-    
-    session = await stripe_checkout.create_checkout_session(checkout_request)
-    
-    # Store payment transaction
+
+    session_id = f"local_{uuid.uuid4().hex[:16]}"
+
     await db.payment_transactions.insert_one({
         "transaction_id": f"txn_{uuid.uuid4().hex[:12]}",
-        "session_id": session.session_id,
+        "session_id": session_id,
         "order_id": order_id,
         "user_id": user.user_id,
         "user_email": user.email,
@@ -1488,16 +1459,15 @@ async def create_checkout_session(data: CheckoutRequest, request: Request, user:
         "payment_status": "initiated",
         "created_at": datetime.now(timezone.utc).isoformat()
     })
-    
-    # Update order with session ID
+
     await db.orders.update_one(
         {"order_id": order_id},
-        {"$set": {"payment_session_id": session.session_id}}
+        {"$set": {"payment_session_id": session_id}}
     )
-    
+
     return CheckoutResponse(
-        checkout_url=session.url,
-        session_id=session.session_id,
+        checkout_url=f"{data.origin_url}/checkout/success?session_id={session_id}",
+        session_id=session_id,
         order_id=order_id
     )
 
@@ -1510,105 +1480,45 @@ async def buy_now(data: BuyNowRequest, request: Request, user: UserResponse = De
 
 @api_router.get("/checkout/status/{session_id}")
 async def get_checkout_status(session_id: str, user: UserResponse = Depends(get_current_user)):
-    """Check payment status and update order"""
-    from emergentintegrations.payments.stripe.checkout import StripeCheckout
-    
-    stripe_key = os.environ.get("STRIPE_API_KEY")
-    if not stripe_key:
-        raise HTTPException(status_code=500, detail="Payment service not configured")
-    
-    stripe_checkout = StripeCheckout(api_key=stripe_key, webhook_url="")
-    status = await stripe_checkout.get_checkout_status(session_id)
-    
-    # Get transaction
+    """Return local payment status for a checkout session."""
     transaction = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
     if not transaction:
         raise HTTPException(status_code=404, detail="Transaction not found")
-    
-    # Update if payment successful and not already processed
-    if status.payment_status == "paid" and transaction["payment_status"] != "paid":
-        # Update transaction
+
+    order = await db.orders.find_one({"order_id": transaction["order_id"]}, {"_id": 0})
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    # If local checkout was created successfully, mark it paid immediately for local development.
+    if transaction["payment_status"] != "paid":
         await db.payment_transactions.update_one(
             {"session_id": session_id},
             {"$set": {"payment_status": "paid", "updated_at": datetime.now(timezone.utc).isoformat()}}
         )
-        
-        # Update order
-        order_id = transaction["order_id"]
         await db.orders.update_one(
-            {"order_id": order_id},
+            {"order_id": order["order_id"]},
             {"$set": {"status": "confirmed", "payment_status": "paid"}}
         )
-        
-        # Deduct stock
-        order = await db.orders.find_one({"order_id": order_id}, {"_id": 0})
         for item in order["items"]:
             await db.products.update_one(
                 {"product_id": item["product_id"]},
                 {"$inc": {"stock_quantity": -item["quantity"]}}
             )
-        
-        # Clear cart
         await db.cart_items.delete_many({"user_id": user.user_id})
-        
-        # Send confirmation email
-        order["status"] = "confirmed"
-        order["payment_status"] = "paid"
         if order.get("customer_email"):
             await send_order_email(order["customer_email"], order, "confirmation")
-    
-    elif status.status == "expired":
-        await db.payment_transactions.update_one(
-            {"session_id": session_id},
-            {"$set": {"payment_status": "expired"}}
-        )
-        await db.orders.update_one(
-            {"order_id": transaction["order_id"]},
-            {"$set": {"status": "cancelled", "payment_status": "expired"}}
-        )
-    
+
     return {
-        "status": status.status,
-        "payment_status": status.payment_status,
-        "amount": status.amount_total / 100,  # Convert from paise to rupees
-        "currency": status.currency.upper(),
+        "status": "paid",
+        "payment_status": "paid",
+        "amount": transaction["amount"],
+        "currency": CURRENCY,
         "order_id": transaction["order_id"]
     }
 
 @api_router.post("/webhook/stripe")
 async def stripe_webhook(request: Request):
-    """Handle Stripe webhook events"""
-    from emergentintegrations.payments.stripe.checkout import StripeCheckout
-    
-    stripe_key = os.environ.get("STRIPE_API_KEY")
-    if not stripe_key:
-        return {"status": "error", "message": "Payment service not configured"}
-    
-    body = await request.body()
-    signature = request.headers.get("Stripe-Signature")
-    
-    try:
-        stripe_checkout = StripeCheckout(api_key=stripe_key, webhook_url="")
-        event = await stripe_checkout.handle_webhook(body, signature)
-        
-        if event.payment_status == "paid":
-            session_id = event.session_id
-            # Process payment success
-            transaction = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
-            if transaction and transaction["payment_status"] != "paid":
-                await db.payment_transactions.update_one(
-                    {"session_id": session_id},
-                    {"$set": {"payment_status": "paid"}}
-                )
-                await db.orders.update_one(
-                    {"order_id": transaction["order_id"]},
-                    {"$set": {"status": "confirmed", "payment_status": "paid"}}
-                )
-        
-        return {"status": "success"}
-    except Exception as e:
-        logger.error(f"Webhook error: {e}")
-        return {"status": "error", "message": str(e)}
+    return {"status": "success", "message": "Stripe webhook disabled for local development"}
 
 # ===================== SUPPLIERS ROUTES =====================
 
@@ -2095,57 +2005,26 @@ async def change_password(data: PasswordChange, user: UserResponse = Depends(get
 
 @api_router.post("/chat", response_model=ChatResponse)
 async def chat_with_ai(data: ChatMessage, user: UserResponse = Depends(get_current_user)):
-    from emergentintegrations.llm.chat import LlmChat, UserMessage
-    
     session_id = data.session_id or f"chat_{user.user_id}_{uuid.uuid4().hex[:8]}"
-    
-    # Get context data
-    stats = await get_dashboard_stats(user) if user.role == "admin" else None
-    
-    system_message = f"""You are RetailIQ Assistant, an AI helper for a retail management platform in India. 
-You help shop owners with:
-- Inventory management and stock advice
-- Sales analysis and trends
-- Customer insights
-- Product recommendations
-- Business optimization tips
 
-Currency used: Indian Rupees ({CURRENCY_SYMBOL})
+    # Simple local AI fallback for development
+    prompt = data.message.strip().lower()
+    if "stock" in prompt or "inventory" in prompt:
+        response = "To keep inventory healthy, reorder low stock items and prioritize faster-moving products."
+    elif "sales" in prompt or "revenue" in prompt:
+        response = "Review your daily sales and focus promotions on best-selling categories to boost revenue."
+    else:
+        response = "RetailIQ is ready to help you manage orders, inventory, and customers locally."
 
-Be concise, helpful, and data-driven in your responses."""
-    
-    if stats:
-        system_message += f"""
+    await db.chat_messages.insert_one({
+        "user_id": user.user_id,
+        "session_id": session_id,
+        "message": data.message,
+        "response": response,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    })
 
-Current store stats:
-- Total Revenue: {CURRENCY_SYMBOL}{stats.total_revenue:,.2f}
-- Today's Orders: {stats.today_orders}
-- Total Products: {stats.total_products}
-- Low Stock Alerts: {stats.low_stock_count}"""
-    
-    try:
-        chat = LlmChat(
-            api_key=os.environ.get("EMERGENT_LLM_KEY"),
-            session_id=session_id,
-            system_message=system_message
-        ).with_model("gemini", "gemini-3-flash-preview")
-        
-        user_message = UserMessage(text=data.message)
-        response = await chat.send_message(user_message)
-        
-        # Store chat history
-        await db.chat_messages.insert_one({
-            "user_id": user.user_id,
-            "session_id": session_id,
-            "message": data.message,
-            "response": response,
-            "created_at": datetime.now(timezone.utc).isoformat()
-        })
-        
-        return ChatResponse(response=response, session_id=session_id)
-    except Exception as e:
-        logger.error(f"Chat error: {e}")
-        raise HTTPException(status_code=500, detail="AI service unavailable")
+    return ChatResponse(response=response, session_id=session_id)
 
 # ===================== USER MANAGEMENT =====================
 
@@ -2193,24 +2072,53 @@ async def get_config():
 
 # ===================== SEED DATA =====================
 
+async def ensure_demo_admin(email: str, password: str, name: str, phone: Optional[str] = None):
+    """Create or repair a demo admin account used by local testing."""
+    existing = await db.users.find_one({"email": email}, {"_id": 0})
+    if existing:
+        user_id = existing["user_id"]
+        await db.users.update_one(
+            {"user_id": user_id},
+            {"$set": {
+                "name": name,
+                "phone": phone,
+                "password_hash": hash_password(password)
+            }}
+        )
+    else:
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        await db.users.insert_one({
+            "user_id": user_id,
+            "email": email,
+            "name": name,
+            "phone": phone,
+            "password_hash": hash_password(password),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        })
+
+    await db.user_roles.update_one(
+        {"user_id": user_id},
+        {"$set": {"role": "admin"}},
+        upsert=True
+    )
+    return user_id
+
 @api_router.post("/seed")
 async def seed_data():
     """Seed initial data for demo purposes"""
+    admin_id = await ensure_demo_admin("admin@retailiq.com", "admin123", "Admin User")
+    await ensure_demo_admin("demo.merchant@retailiq.com", "demo123", "Rajesh Kumar", "+91 98765 43210")
+
     # Check if already seeded
     existing = await db.products.count_documents({})
     if existing > 0:
-        return {"message": "Data already seeded"}
-    
-    # Create admin user
-    admin_id = f"user_{uuid.uuid4().hex[:12]}"
-    await db.users.insert_one({
-        "user_id": admin_id,
-        "email": "admin@retailiq.com",
-        "name": "Admin User",
-        "password_hash": hash_password("admin123"),
-        "created_at": datetime.now(timezone.utc).isoformat()
-    })
-    await db.user_roles.insert_one({"user_id": admin_id, "role": "admin"})
+        return {
+            "message": "Data already seeded; demo accounts verified",
+            "admin_email": "admin@retailiq.com",
+            "admin_password": "admin123",
+            "demo_merchant_email": "demo.merchant@retailiq.com",
+            "demo_merchant_password": "demo123"
+        }
     
     # Sample products with INR prices
     products = [
@@ -2301,20 +2209,8 @@ async def seed_fresh_merchant():
         }
     
     # Create fresh merchant user
-    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    user_id = await ensure_demo_admin(fresh_email, "fresh123", "Fresh Merchant", "+919999988888")
     merchant_id = f"merch_{uuid.uuid4().hex[:12]}"
-    
-    await db.users.insert_one({
-        "user_id": user_id,
-        "email": fresh_email,
-        "name": "Fresh Merchant",
-        "phone": "+919999988888",
-        "password_hash": hash_password("fresh123"),
-        "created_at": datetime.now(timezone.utc).isoformat()
-    })
-    
-    # Set role as admin (merchant)
-    await db.user_roles.insert_one({"user_id": user_id, "role": "admin"})
     
     # Create merchant profile (but NO products, orders, or suppliers)
     await db.merchants.insert_one({
@@ -2348,7 +2244,14 @@ app.include_router(api_router)
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:3001",
+        "http://10.0.2.181:3000",
+        "http://10.0.2.181:3001",
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )

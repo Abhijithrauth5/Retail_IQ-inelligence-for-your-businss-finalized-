@@ -42,7 +42,6 @@ const queryClient = new QueryClient({
 function AppRouter() {
   const location = useLocation();
 
-  // Check URL fragment for session_id (handles OAuth callback)
   if (location.hash?.includes('session_id=')) {
     return <AuthCallback />;
   }
@@ -55,7 +54,7 @@ function AppRouter() {
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/merchant/onboarding" element={<MerchantOnboardingPage />} />
-        
+
         {/* Checkout Routes */}
         <Route path="/checkout/success" element={<CheckoutSuccessPage />} />
         <Route path="/checkout/cancel" element={<CheckoutCancelPage />} />
@@ -100,7 +99,7 @@ function AppRouter() {
           <ProtectedRoute><WishlistPage /></ProtectedRoute>
         } />
       </Routes>
-      
+
       {/* Global ChatBot */}
       <ChatBot />
     </>
@@ -114,8 +113,8 @@ function App() {
         <AuthProvider>
           <ConfigProvider>
             <AppRouter />
-            <Toaster 
-              position="top-right" 
+            <Toaster
+              position="top-right"
               toastOptions={{
                 style: {
                   background: '#18181b',

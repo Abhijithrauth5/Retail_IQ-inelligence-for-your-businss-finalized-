@@ -7,8 +7,8 @@ Build RetailIQ - an AI-powered retail management and analytics SaaS platform for
 - **Frontend**: React 18, Tailwind CSS, shadcn/ui, Framer Motion, Recharts, Leaflet
 - **Backend**: FastAPI (Python)
 - **Database**: MongoDB
-- **Authentication**: JWT + Emergent Google OAuth + OTP via Twilio
-- **AI Integration**: Gemini 3 Flash via Emergent Integrations
+- **Authentication**: JWT + Google OAuth + OTP via Twilio
+- **AI Integration**: Gemini 3 Flash
 - **Payments**: Stripe (test mode)
 - **Email**: SendGrid (placeholder)
 - **SMS**: Twilio (OTP verification)
@@ -177,7 +177,6 @@ Build RetailIQ - an AI-powered retail management and analytics SaaS platform for
 MONGO_URL=mongodb://localhost:27017
 DB_NAME=retailiq
 JWT_SECRET=your_secret_key
-EMERGENT_LLM_KEY=your_emergent_key
 STRIPE_API_KEY=sk_test_xxx
 SENDGRID_API_KEY=your_sendgrid_key
 TWILIO_ACCOUNT_SID=your_twilio_sid

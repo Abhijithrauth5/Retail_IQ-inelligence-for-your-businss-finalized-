@@ -51,7 +51,7 @@
 - **Note**: Falls back to demo OTP (123456) when trial limitations hit
 
 ### Stripe (Payments)
-- STRIPE_API_KEY: sk_test_emergent (test key)
+- STRIPE_API_KEY: sk_test_demo (test key)
 
 ### SendGrid (Email)
 - SENDGRID_API_KEY: YOUR_SENDGRID_API_KEY (placeholder)

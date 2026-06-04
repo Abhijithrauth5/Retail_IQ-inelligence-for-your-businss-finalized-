@@ -7,44 +7,37 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { toast } from 'sonner';
-import { 
-  Mail, 
-  Lock, 
-  User, 
-  Phone, 
+import {
+  Mail,
+  Lock,
+  User,
+  Phone,
   Loader2,
   ArrowLeft,
-  ShoppingBag,
-  Gift
+  ShoppingBag
 } from 'lucide-react';
-
-const API_URL = process.env.REACT_APP_BACKEND_URL;
 
 const AuthPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { login, signup, loginWithGoogle, token } = useAuth();
+  const { login, signup, loginWithGoogle } = useAuth();
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('login');
   const [referralCode, setReferralCode] = useState('');
-
   const [loginData, setLoginData] = useState({ email: '', password: '' });
-  const [signupData, setSignupData] = useState({ 
-    email: '', 
-    password: '', 
-    name: '', 
-    phone: '' 
+  const [signupData, setSignupData] = useState({
+    email: '',
+    password: '',
+    name: '',
+    phone: ''
   });
 
-  const from = location.state?.from?.pathname || '/dashboard';
-
-  // Check for referral code in URL
   useEffect(() => {
     const ref = searchParams.get('ref');
     if (ref) {
       setReferralCode(ref.toUpperCase());
-      setActiveTab('signup'); // Switch to signup tab
+      setActiveTab('signup');
       toast.success(`Referral code ${ref.toUpperCase()} applied! Sign up to get ₹50 credit.`);
     }
   }, [searchParams]);
@@ -72,27 +65,6 @@ const AuthPage = () => {
     setLoading(true);
     try {
       await signup(signupData.email, signupData.password, signupData.name, signupData.phone);
-      
-      // Apply referral code if present
-      if (referralCode) {
-        try {
-          const newToken = localStorage.getItem('token');
-          const response = await fetch(`${API_URL}/api/referral/apply?referral_code=${referralCode}`, {
-            method: 'POST',
-            headers: { 
-              'Authorization': `Bearer ${newToken}`,
-              'Content-Type': 'application/json'
-            }
-          });
-          const data = await response.json();
-          if (response.ok) {
-            toast.success(data.message);
-          }
-        } catch (refError) {
-          console.error('Failed to apply referral:', refError);
-        }
-      }
-      
       toast.success('Account created successfully!');
       navigate('/store', { replace: true });
     } catch (error) {
@@ -102,304 +74,215 @@ const AuthPage = () => {
     }
   };
 
-  const handleGoogleLogin = () => {
-    loginWithGoogle();
-  };
-
   return (
-    <div className="min-h-screen gradient-bg flex items-center justify-center p-4">
-      {/* Background decoration */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-violet-500/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-teal-500/10 rounded-full blur-3xl" />
-      </div>
-
+    <div className="min-h-screen bg-[#09090b] flex items-center justify-center p-4">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md relative z-10"
+        className="w-full max-w-5xl rounded-3xl border border-zinc-800 bg-zinc-950/90 p-8 shadow-2xl shadow-black/30"
       >
-        {/* Logo and back button */}
-        <div className="flex items-center justify-between mb-8">
-          <button 
-            onClick={() => navigate('/')}
-            className="flex items-center gap-2 text-zinc-400 hover:text-white transition-colors"
-            data-testid="back-to-home-btn"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back
-          </button>
-          <div className="flex items-center gap-2">
-            <ShoppingBag className="w-6 h-6 text-violet-500" />
-            <span className="text-xl font-bold font-['Outfit']">RetailIQ</span>
-          </div>
-        </div>
-
-        {/* Auth Card */}
-        <div className="glass-card p-8">
-          <div className="text-center mb-6">
-            <h1 className="text-2xl font-bold font-['Outfit'] mb-2">
-              {activeTab === 'login' ? 'Welcome Back' : 'Create Account'}
-            </h1>
-            <p className="text-zinc-400 text-sm">
-              {activeTab === 'login' 
-                ? 'Sign in to your RetailIQ account' 
-                : 'Start managing your retail business'}
-            </p>
-          </div>
-
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-2 mb-6 bg-zinc-900">
-              <TabsTrigger value="login" data-testid="login-tab">Login</TabsTrigger>
-              <TabsTrigger value="signup" data-testid="signup-tab">Sign Up</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="login">
-              <form onSubmit={handleLogin} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="login-email">Email</Label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-                    <Input
-                      id="login-email"
-                      type="email"
-                      placeholder="you@example.com"
-                      value={loginData.email}
-                      onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
-                      className="pl-10 bg-zinc-950/50 border-zinc-800"
-                      required
-                      data-testid="login-email-input"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="login-password">Password</Label>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-                    <Input
-                      id="login-password"
-                      type="password"
-                      placeholder="••••••••"
-                      value={loginData.password}
-                      onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
-                      className="pl-10 bg-zinc-950/50 border-zinc-800"
-                      required
-                      data-testid="login-password-input"
-                    />
-                  </div>
-                </div>
-
-                <Button 
-                  type="submit" 
-                  className="w-full btn-primary"
-                  disabled={loading}
-                  data-testid="login-submit-btn"
-                >
-                  {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                  Sign In
-                </Button>
-              </form>
-            </TabsContent>
-
-            <TabsContent value="signup">
-              <form onSubmit={handleSignup} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="signup-name">Full Name</Label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-                    <Input
-                      id="signup-name"
-                      type="text"
-                      placeholder="John Doe"
-                      value={signupData.name}
-                      onChange={(e) => setSignupData({ ...signupData, name: e.target.value })}
-                      className="pl-10 bg-zinc-950/50 border-zinc-800"
-                      required
-                      data-testid="signup-name-input"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="signup-email">Email</Label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-                    <Input
-                      id="signup-email"
-                      type="email"
-                      placeholder="you@example.com"
-                      value={signupData.email}
-                      onChange={(e) => setSignupData({ ...signupData, email: e.target.value })}
-                      className="pl-10 bg-zinc-950/50 border-zinc-800"
-                      required
-                      data-testid="signup-email-input"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="signup-phone">Phone (Optional)</Label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-                    <Input
-                      id="signup-phone"
-                      type="tel"
-                      placeholder="1234567890"
-                      value={signupData.phone}
-                      onChange={(e) => setSignupData({ ...signupData, phone: e.target.value })}
-                      className="pl-10 bg-zinc-950/50 border-zinc-800"
-                      data-testid="signup-phone-input"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="signup-password">Password</Label>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-                    <Input
-                      id="signup-password"
-                      type="password"
-                      placeholder="••••••••"
-                      value={signupData.password}
-                      onChange={(e) => setSignupData({ ...signupData, password: e.target.value })}
-                      className="pl-10 bg-zinc-950/50 border-zinc-800"
-                      required
-                      minLength={6}
-                      data-testid="signup-password-input"
-                    />
-                  </div>
-                </div>
-
-                {/* Referral Code */}
-                <div className="space-y-2">
-                  <Label htmlFor="referral-code">Referral Code (Optional)</Label>
-                  <div className="relative">
-                    <Gift className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-                    <Input
-                      id="referral-code"
-                      type="text"
-                      placeholder="Enter referral code"
-                      value={referralCode}
-                      onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-                      className="pl-10 bg-zinc-950/50 border-zinc-800 uppercase"
-                      maxLength={8}
-                      data-testid="referral-code-input"
-                    />
-                  </div>
-                  {referralCode && (
-                    <p className="text-xs text-teal-400">Get ₹50 credit on signup!</p>
-                  )}
-                </div>
-
-                <Button 
-                  type="submit" 
-                  className="w-full btn-primary"
-                  disabled={loading}
-                  data-testid="signup-submit-btn"
-                >
-                  {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                  Create Account
-                </Button>
-              </form>
-            </TabsContent>
-          </Tabs>
-
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-zinc-800" />
+        <div className="grid gap-8 lg:grid-cols-[1.3fr_0.9fr]">
+          <div className="space-y-6">
+            <div>
+              <p className="text-sm uppercase tracking-[0.3em] text-teal-400">RetailIQ Local</p>
+              <h1 className="mt-4 text-4xl font-bold text-white">Manage your store locally.</h1>
+              <p className="mt-3 text-zinc-400">Sign in or sign up with email and password for local development.</p>
             </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-zinc-900/50 px-2 text-zinc-500">Or continue with</span>
+
+            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-6">
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+                <TabsList className="grid w-full grid-cols-2 rounded-full bg-zinc-950 p-1">
+                  <TabsTrigger value="login">Login</TabsTrigger>
+                  <TabsTrigger value="signup">Sign Up</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="login" className="mt-6">
+                  <form onSubmit={handleLogin} className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="login-email">Email</Label>
+                      <Input
+                        id="login-email"
+                        type="email"
+                        value={loginData.email}
+                        onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
+                        placeholder="you@example.com"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="login-password">Password</Label>
+                      <Input
+                        id="login-password"
+                        type="password"
+                        value={loginData.password}
+                        onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
+                        placeholder="••••••••"
+                        required
+                      />
+                    </div>
+
+                    <Button type="submit" className="w-full btn-primary" disabled={loading}>
+                      {loading ? 'Signing in...' : 'Sign In'}
+                    </Button>
+                    <div className="relative my-4">
+                      <div className="absolute inset-x-0 top-1/2 h-px bg-zinc-800" />
+                      <div className="relative mx-auto w-fit bg-zinc-950 px-3 text-xs text-zinc-500">or</div>
+                    </div>
+                    <Button
+                      type="button"
+                      className="w-full border border-zinc-700 bg-zinc-900/95 text-white hover:bg-zinc-800"
+                      onClick={async () => {
+                        setLoading(true);
+                        try {
+                          await loginWithGoogle();
+                        } catch (error) {
+                          toast.error(error.message || 'Google login failed');
+                        } finally {
+                          setLoading(false);
+                        }
+                      }}
+                      disabled={loading}
+                    >
+                      {loading ? 'Redirecting...' : 'Continue with Google'}
+                    </Button>
+                  </form>
+                </TabsContent>
+
+                <TabsContent value="signup" className="mt-6">
+                  <form onSubmit={handleSignup} className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="signup-name">Full Name</Label>
+                      <Input
+                        id="signup-name"
+                        type="text"
+                        value={signupData.name}
+                        onChange={(e) => setSignupData({ ...signupData, name: e.target.value })}
+                        placeholder="John Doe"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="signup-email">Email</Label>
+                      <Input
+                        id="signup-email"
+                        type="email"
+                        value={signupData.email}
+                        onChange={(e) => setSignupData({ ...signupData, email: e.target.value })}
+                        placeholder="you@example.com"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="signup-phone">Phone</Label>
+                      <Input
+                        id="signup-phone"
+                        type="tel"
+                        value={signupData.phone}
+                        onChange={(e) => setSignupData({ ...signupData, phone: e.target.value })}
+                        placeholder="1234567890"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="signup-password">Password</Label>
+                      <Input
+                        id="signup-password"
+                        type="password"
+                        value={signupData.password}
+                        onChange={(e) => setSignupData({ ...signupData, password: e.target.value })}
+                        placeholder="••••••••"
+                        minLength={6}
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="referral-code">Referral Code</Label>
+                      <Input
+                        id="referral-code"
+                        type="text"
+                        value={referralCode}
+                        onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                        placeholder="Optional"
+                      />
+                    </div>
+
+                    <Button type="submit" className="w-full btn-primary" disabled={loading}>
+                      {loading ? 'Creating account...' : 'Create Account'}
+                    </Button>
+                  </form>
+                </TabsContent>
+              </Tabs>
             </div>
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full border-zinc-700 hover:bg-zinc-800"
-            onClick={handleGoogleLogin}
-            data-testid="google-login-btn"
-          >
-            <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
-              <path
-                fill="currentColor"
-                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-              />
-              <path
-                fill="currentColor"
-                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-              />
-              <path
-                fill="currentColor"
-                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-              />
-              <path
-                fill="currentColor"
-                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-              />
-            </svg>
-            Continue with Google
-          </Button>
-
-          {/* Demo Credentials Section */}
-          <div className="mt-6 space-y-3" data-testid="demo-credentials">
-            <p className="text-center text-xs text-zinc-500 uppercase tracking-wider">Demo Accounts for Testing</p>
-            
-            {/* Admin Account */}
-            <div className="p-3 bg-violet-500/10 border border-violet-500/30 rounded-lg">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-violet-400">ADMIN</span>
-                <span className="text-[10px] px-2 py-0.5 bg-violet-500/20 text-violet-300 rounded-full">Basic</span>
-              </div>
-              <div className="grid grid-cols-2 gap-1 text-xs">
-                <span className="text-zinc-500">Email:</span>
-                <code className="text-violet-400 font-mono">admin@retailiq.com</code>
-                <span className="text-zinc-500">Password:</span>
-                <code className="text-violet-400 font-mono">admin123</code>
-              </div>
+          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-6">
+            <div className="mb-6">
+              <p className="text-sm uppercase tracking-[0.3em] text-teal-400">Local development</p>
+              <h2 className="text-2xl font-semibold text-white">No external auth needed</h2>
             </div>
-            
-            {/* Demo Merchant Account */}
-            <div className="p-3 bg-teal-500/10 border border-teal-500/30 rounded-lg">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-teal-400">MERCHANT ADMIN</span>
-                <span className="text-[10px] px-2 py-0.5 bg-teal-500/20 text-teal-300 rounded-full">Full KYC</span>
+            <div className="space-y-4 text-zinc-400 text-sm">
+              <p>Use this page to sign in and sign up with email/password locally.</p>
+              <p>Google auth is supported in local demo mode via the button above.</p>
+              <p>Your account will work with the RetailIQ dashboard, store, and checkout pages.</p>
+            </div>
+            <div className="mt-6 rounded-3xl border border-zinc-800 bg-zinc-950/80 p-5">
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.3em] text-teal-400">Demo Accounts for Testing</p>
+                  <p className="mt-2 text-sm text-zinc-300">Use these sample accounts to sign in immediately.</p>
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-1 text-xs">
-                <span className="text-zinc-500">Email:</span>
-                <code className="text-teal-400 font-mono text-[11px]">demo.merchant@retailiq.com</code>
-                <span className="text-zinc-500">Password:</span>
-                <code className="text-teal-400 font-mono">demo123</code>
+
+              <div className="space-y-4">
+                <div className="rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-xs uppercase tracking-[0.25em] text-zinc-400">Admin</p>
+                      <p className="mt-2 text-sm text-zinc-200">Email: <span className="text-teal-300">admin@retailiq.com</span></p>
+                      <p className="text-sm text-zinc-200">Password: <span className="text-teal-300">admin123</span></p>
+                    </div>
+                    <span className="rounded-full border border-zinc-700 bg-zinc-950 px-3 py-1 text-[11px] uppercase text-zinc-300">Basic</span>
+                  </div>
+                </div>
+
+                <div className="rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-xs uppercase tracking-[0.25em] text-zinc-400">Merchant Admin</p>
+                      <p className="mt-2 text-sm text-zinc-200">Email: <span className="text-teal-300">demo.merchant@retailiq.com</span></p>
+                      <p className="text-sm text-zinc-200">Password: <span className="text-teal-300">demo123</span></p>
+                    </div>
+                    <span className="rounded-full border border-emerald-600 bg-emerald-950 px-3 py-1 text-[11px] uppercase text-emerald-300">Full KYC</span>
+                  </div>
+                </div>
+
+                <div className="rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-xs uppercase tracking-[0.25em] text-zinc-400">Fresh Merchant</p>
+                      <p className="mt-2 text-sm text-zinc-200">Email: <span className="text-teal-300">fresh.merchant@retailiq.com</span></p>
+                      <p className="text-sm text-zinc-200">Password: <span className="text-teal-300">fresh123</span></p>
+                      <p className="mt-2 text-xs text-zinc-500">Starts with zero data - see onboarding & empty states.</p>
+                    </div>
+                    <span className="rounded-full border border-amber-500 bg-amber-950 px-3 py-1 text-[11px] uppercase text-amber-300">New User</span>
+                  </div>
+                </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-teal-500/20 text-[10px] text-zinc-500">
-                <span className="text-teal-400">Rajesh Kumar</span> • Kumar Electronics • Pro Plan
+
+              <div className="mt-4 rounded-3xl border border-zinc-800 bg-zinc-950/80 p-4">
+                <p className="text-sm text-zinc-400">New Merchant? Use OTP <span className="text-teal-300">123456</span> during signup.</p>
               </div>
             </div>
 
-            {/* Fresh Merchant - New User Experience */}
-            <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-amber-400">FRESH MERCHANT</span>
-                <span className="text-[10px] px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded-full">New User</span>
+            <div className="rounded-3xl border border-zinc-800 bg-zinc-950/80 p-4">
+              <div className="flex items-center gap-2 text-zinc-300 mb-2">
+                <ShoppingBag className="w-4 h-4" />
+                <span>Local single sign-on is not required.</span>
               </div>
-              <div className="grid grid-cols-2 gap-1 text-xs">
-                <span className="text-zinc-500">Email:</span>
-                <code className="text-amber-400 font-mono text-[11px]">fresh.merchant@retailiq.com</code>
-                <span className="text-zinc-500">Password:</span>
-                <code className="text-amber-400 font-mono">fresh123</code>
-              </div>
-              <div className="mt-2 pt-2 border-t border-amber-500/20 text-[10px] text-zinc-500">
-                Starts with <span className="text-amber-400">zero data</span> - See onboarding & empty states
-              </div>
-            </div>
-
-            {/* Partner Signup Info */}
-            <div className="p-3 bg-zinc-800/50 border border-zinc-700 rounded-lg">
-              <p className="text-xs text-zinc-400 text-center">
-                <span className="text-zinc-300">New Merchant?</span> Use OTP <code className="text-yellow-400 font-mono">123456</code> during signup
-              </p>
             </div>
           </div>
         </div>

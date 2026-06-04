@@ -4,7 +4,7 @@ import sys
 from datetime import datetime
 
 class RetailIQAPITester:
-    def __init__(self, base_url="https://inventory-ai-hub-3.preview.emergentagent.com"):
+    def __init__(self, base_url="http://localhost:8001"):
         self.base_url = base_url
         self.admin_token = None
         self.customer_token = None

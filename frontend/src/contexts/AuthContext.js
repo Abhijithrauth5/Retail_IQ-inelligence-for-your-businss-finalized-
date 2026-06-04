@@ -10,13 +10,6 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(() => localStorage.getItem('token'));
 
   const checkAuth = useCallback(async () => {
-    // CRITICAL: If returning from OAuth callback, skip the /me check.
-    // AuthCallback will exchange the session_id and establish the session first.
-    if (window.location.hash?.includes('session_id=')) {
-      setLoading(false);
-      return;
-    }
-
     if (!token) {
       setLoading(false);
       return;
@@ -25,9 +18,8 @@ export const AuthProvider = ({ children }) => {
     try {
       const response = await fetch(`${API_URL}/api/auth/me`, {
         headers: {
-          'Authorization': `Bearer ${token}`
-        },
-        credentials: 'include'
+          Authorization: `Bearer ${token}`
+        }
       });
 
       if (response.ok) {
@@ -56,12 +48,11 @@ export const AuthProvider = ({ children }) => {
     const response = await fetch(`${API_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-      credentials: 'include'
+      body: JSON.stringify({ email, password })
     });
 
     const data = await response.json();
-    
+
     if (!response.ok) {
       throw new Error(data.detail || 'Login failed');
     }
@@ -76,12 +67,11 @@ export const AuthProvider = ({ children }) => {
     const response = await fetch(`${API_URL}/api/auth/signup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, name, phone }),
-      credentials: 'include'
+      body: JSON.stringify({ email, password, name, phone })
     });
 
     const data = await response.json();
-    
+
     if (!response.ok) {
       throw new Error(data.detail || 'Signup failed');
     }
@@ -92,35 +82,55 @@ export const AuthProvider = ({ children }) => {
     return data.user;
   };
 
-  const loginWithGoogle = () => {
-    // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
-    const redirectUrl = window.location.origin + '/dashboard';
-    window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
+  const loginWithGoogle = async () => {
+    const response = await fetch(`${API_URL}/api/auth/google-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.detail || 'Google login failed');
+    }
+
+    if (data.redirect_url) {
+      window.location.href = data.redirect_url;
+      return;
+    }
+
+    if (!data.token) {
+      throw new Error('Google login failed');
+    }
+
+    localStorage.setItem('token', data.token);
+    setToken(data.token);
+    setUser(data.user);
+    return data.user;
   };
 
   const handleGoogleCallback = async (sessionId) => {
     const response = await fetch(`${API_URL}/api/auth/google-session`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session_id: sessionId }),
-      credentials: 'include'
+      body: JSON.stringify({ session_id: sessionId })
     });
 
+    const data = await response.json();
     if (!response.ok) {
-      throw new Error('Google authentication failed');
+      throw new Error(data.detail || 'Google callback failed');
     }
 
-    const userData = await response.json();
-    setUser(userData);
-    return userData;
+    localStorage.setItem('token', data.token);
+    setToken(data.token);
+    setUser(data.user);
+    return data.user;
   };
 
   const logout = async () => {
     try {
       await fetch(`${API_URL}/api/auth/logout`, {
         method: 'POST',
-        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
-        credentials: 'include'
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
     } catch (error) {
       console.error('Logout error:', error);
