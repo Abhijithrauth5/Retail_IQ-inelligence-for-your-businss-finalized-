@@ -1,0 +1,15 @@
+# Slim dependency set for the Vercel Python serverless function.
+# Only the packages actually imported by backend/server.py are listed here,
+# so the function stays well under Vercel's size limit.
+fastapi==0.115.6
+uvicorn==0.34.0
+starlette==0.41.3
+pydantic[email]==2.10.4
+motor==3.6.0
+pymongo==4.9.2
+python-dotenv==1.0.1
+PyJWT==2.10.1
+bcrypt==4.2.1
+httpx==0.28.1
+sendgrid==6.11.0
+twilio==9.4.1

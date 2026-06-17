@@ -2252,6 +2252,8 @@ app.add_middleware(
         "http://10.0.2.181:3000",
         "http://10.0.2.181:3001",
     ],
+    # Allow the deployed frontend (same Vercel project domain and previews).
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_methods=["*"],
     allow_headers=["*"],
 )
