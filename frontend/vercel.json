@@ -1,7 +1,4 @@
 {
   "buildCommand": "npm run build",
-  "outputDirectory": "build",
-  "env": {
-    "REACT_APP_BACKEND_URL": "@backend_url"
-  }
+  "outputDirectory": "build"
 }
